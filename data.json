@@ -2183,7 +2183,7 @@
       "descripcion": "Toldo tipo malla para sombra con anillas para su colocación. Ideal para patios, terrazas, piscinas o negocios al aire libre",
       "description": "Toldo tipo malla para sombra con anillas para su colocación. Ideal para patios, terrazas, piscinas o negocios al aire libre",
       "precioActual": 40,
-      "comisionMoneda": "USD"
+      "comisionMoneda": "MN"
     },
     {
       "id": 1788015580929,
@@ -2524,7 +2524,7 @@
       "name": "Bateria LUBRIM de 60A",
       "catId": 20,
       "photo": "photos/p-1792810400472-8d7e2ef6.webp",
-      "stock": 2,
+      "stock": 1,
       "imagen": "photos/p-1792810400472-8d7e2ef6.webp",
       "nombre": "Bateria LUBRIM de 60A",
       "precio": "70",
@@ -2655,5 +2655,5 @@
       "name": "Motos"
     }
   ],
-  "timestamp": "2026-12-17T20:56:53.288Z"
+  "timestamp": "2026-12-18T00:48:39.226Z"
 }
