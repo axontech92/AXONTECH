@@ -957,7 +957,7 @@
       "name": "Cerradura inteligente",
       "catId": 80,
       "photo": "photos/img_1778384158283.webp",
-      "stock": 4,
+      "stock": 3,
       "imagen": "photos/img_1778384158283.webp",
       "nombre": "Cerradura inteligente",
       "precio": "$60",
@@ -1695,7 +1695,7 @@
       "name": "Tplink Archer AX1450 Doble Banda",
       "catId": 10,
       "photo": "photos/img_1786207539390.webp",
-      "stock": 5,
+      "stock": 3,
       "imagen": "photos/img_1786207539390.webp",
       "nombre": "Tplink Archer AX1450 Doble Banda",
       "precio": "$90",
@@ -1854,7 +1854,7 @@
       "name": "Mikrotik SXTsq 5 lite",
       "catId": 10,
       "photo": "photos/img_1786510034029.webp",
-      "stock": 8,
+      "stock": 4,
       "imagen": "photos/img_1786510034029.webp",
       "nombre": "Mikrotik SXTsq 5 lite",
       "precio": "$130",
@@ -2513,7 +2513,7 @@
       "name": "Binoculares Vision Nocturna",
       "catId": 90,
       "photo": "photos/p-1790963079882-0eb05a5d.webp",
-      "stock": 3,
+      "stock": 2,
       "imagen": "photos/p-1790963079882-0eb05a5d.webp",
       "nombre": "Binoculares Vision Nocturna",
       "precio": "55",
@@ -2662,5 +2662,5 @@
       "name": "Motos"
     }
   ],
-  "timestamp": "2026-12-19T20:05:48.396Z"
+  "timestamp": "2026-12-21T14:31:23.232Z"
 }
