@@ -2027,7 +2027,7 @@
       "name": "Controlador solar mppt de 48/60/72 V y 1200 W",
       "catId": 20,
       "photo": "photos/p-1787089756274-f04ab9a3.webp",
-      "stock": 25,
+      "stock": 24,
       "imagen": "photos/p-1787089756274-f04ab9a3.webp",
       "nombre": "Controlador solar mppt de 48/60/72 V y 1200 W",
       "precio": "$75",
@@ -2662,5 +2662,5 @@
       "name": "Motos"
     }
   ],
-  "timestamp": "2026-12-22T23:34:34.498Z"
+  "timestamp": "2026-12-23T14:17:41.828Z"
 }
