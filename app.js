@@ -322,9 +322,27 @@ const _SB_SINGLETON_ROWS = ['config', 'notifs', 'estafa', 'ranking_summary', 're
 // merma lleva congelado lo que costó la mercancía perdida.
 const _SB_SINGLETON_ADMIN = ['costos', 'duenos', 'mermas', 'claves_admin'];   // v138: la llave de las claves
 
+// v233: Supabase entrega como mucho 1000 filas por respuesta. Toda lectura de
+// listas pasa por aquí y pide de 1000 en 1000. Si falla una página se devuelve
+// el fallo: una lista a medias haría creer que los vales que faltan se borraron.
+async function _sbFetchTodas(url, opts) {
+  const PAGINA = 1000, filas = [];
+  const u = /[?&]order=/.test(url) ? url : url + '&order=id.asc';   // orden fijo entre páginas
+  for (let desde = 0; ; desde += PAGINA) {
+    const r = await fetch(u, { ...opts, headers: { ...((opts && opts.headers) || {}), 'Range-Unit': 'items', 'Range': `${desde}-${desde + PAGINA - 1}` } });
+    if (r.status === 416) break;                                     // no hay más
+    if (!r.ok) return r;
+    const lote = await r.json();
+    if (!Array.isArray(lote)) throw new Error('respuesta inesperada de Supabase');
+    filas.push(...lote);
+    if (lote.length < PAGINA) break;
+  }
+  return { ok: true, status: 200, json: async () => filas };
+}
+
 async function _sbRestGetCollection(collName) {
   const url = `${_SB_REST}/${encodeURIComponent(collName)}?select=data&order=id.asc`;
-  const res = await fetch(url, { headers: _SB_AUTH_HDRS });
+  const res = await _sbFetchTodas(url, { headers: _SB_AUTH_HDRS });
   if (!res.ok) { if (res.status === 404) return []; throw new Error(`Supabase GET ${collName} ${res.status}`); }
   const rows = await res.json();
   return (rows || []).map(r => r.data).filter(x => x != null);
@@ -447,7 +465,7 @@ async function _sbRestContarFilas(collName, filtroExtra) {
 // más). Ese valor es lo que se usa como referencia la próxima vez.
 async function _sbRestGetCollectionYTs(collName) {
   const url = `${_SB_REST}/${encodeURIComponent(collName)}?select=data,updated_at&order=id.asc`;
-  const res = await fetch(url, { headers: _SB_AUTH_HDRS });
+  const res = await _sbFetchTodas(url, { headers: _SB_AUTH_HDRS });
   if (!res.ok) { if (res.status === 404) return { items: [], maxTs: null, filas: 0 }; throw new Error(`Supabase GET ${collName} ${res.status}`); }
   const rows = await res.json();
   const items = []; let maxTs = null;
@@ -478,7 +496,7 @@ async function _sbRestGetCollectionYTs(collName) {
 async function _sbRestGetCollectionDesde(collName, desdeISO) {
   const url = `${_SB_REST}/${encodeURIComponent(collName)}?select=data,updated_at`
             + `&updated_at=gt.${encodeURIComponent(desdeISO)}&order=id.asc`;
-  const res = await fetch(url, { headers: _SB_AUTH_HDRS });
+  const res = await _sbFetchTodas(url, { headers: _SB_AUTH_HDRS });
   if (!res.ok) { if (res.status === 404) return { items: [], maxTs: null }; throw new Error(`Supabase GET ${collName} parcial ${res.status}`); }
   const rows = await res.json();
   const items = []; let maxTs = null;
@@ -638,7 +656,7 @@ async function _sbRestGetValesDeGestorDesde(gestorId, desdeISO) {
   const url = `${_SB_REST}/vales?select=data,updated_at&data->>gestorId=eq.${encodeURIComponent(String(gid))}`
             + `&updated_at=gt.${encodeURIComponent(desdeISO)}`;
   try {
-    const res = await fetch(url, { headers: _SB_AUTH_HDRS });
+    const res = await _sbFetchTodas(url, { headers: _SB_AUTH_HDRS });
     if (!res.ok) return null;
     const filas = (await res.json()) || [];
     let maxTs = null;
@@ -656,7 +674,7 @@ async function _sbRestGetValesDeGestor(gestorId) {
     const urlNew = `${_SB_REST}/vales?select=data,updated_at&data->>gestorId=eq.${encodeURIComponent(String(gid))}`;
     const urlOld = `${_SB_REST}/vales?select=data,updated_at&id=eq.${encodeURIComponent(String(gid))}`;
     const [rNew, rOld] = await Promise.all([
-      fetch(urlNew, { headers: _SB_AUTH_HDRS }),
+      _sbFetchTodas(urlNew, { headers: _SB_AUTH_HDRS }),
       fetch(urlOld, { headers: _SB_AUTH_HDRS }),
     ]);
     if (!rNew.ok && rNew.status !== 404) throw new Error(`GET vales(gestor) ${rNew.status}`);
@@ -1040,6 +1058,7 @@ async function _eventoSinServidor(ev) {
       try { await _sbRestDeleteVale(ev.valeId, ev.gestorId); } catch (e) {}
       return { applied: true, ya_borrado: true, lapida: true, stock: {} };
     }
+    if (/^del-\d+-g\d+-/.test(ev.op) && (cur.status || 'pending') !== 'pending') return { applied: false, motivo: 'no_pendiente' };
     const devuelto = _valeNubeDescontado(cur);
     if (devuelto) await _devolverStockNube(cur, ev.op);
     await _sbRestDeleteVale(ev.valeId, cur.gestorId != null ? cur.gestorId : ev.gestorId);
@@ -1094,7 +1113,8 @@ async function _eventoSinServidor(ev) {
 // Borrar un vale: orden en la cola (sobrevive a cierres) y el servidor devuelve el
 // stock según el estado REAL del vale en la nube, una sola vez.
 function _borrarValeEnNube(v, id) {
-  const op = `del-${id}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const actor = IS_ADMIN ? 'admin' : `g${Number(activeGestorId) || 0}`;   // v233: quién lo anula
+  const op = `del-${id}-${actor}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   _ultimoGuardadoLocal.vales = Date.now();
   _enqueueSB('vale_eventos', { op, tipo: 'eliminar', valeId: v.id, gestorId: v.gestorId }, 'evento');
 }
@@ -1105,6 +1125,14 @@ function _procesarResultadosEventos() {
     try {
       if (!r || r.probe) continue;
       if (ev.tipo === 'eliminar') {
+        if (r.applied === false) {
+          // v233: la nube no lo dejó borrar (ya no estaba pendiente): se recupera
+          _valesDirectDeleting.delete(String(ev.valeId));
+          _ultimoFetchReal.vales = 0;
+          if (typeof showToast === 'function') showToast('🔒 Ese vale ya estaba en proceso: no se eliminó.');
+          if (typeof _doRestPoll === 'function') setTimeout(_doRestPoll, 500);
+          continue;
+        }
         if (r.stock) Object.entries(r.stock).forEach(([pid, n]) => _asentarStockServidor(Number(pid), Number(n)));
         if (!r.lapida) {
           // Vía SQL: si no había fila propia puede ser un vale del formato antiguo.
@@ -1452,7 +1480,7 @@ async function _sbRestDeleteValeCore(valeId, gestorId, _retryCount) {
     console.warn(`[sbRestDeleteVale] No gestorId provided — scanning all rows for vale ${valeId}`);
     try {
       const allUrl = `${_SB_REST}/vales?select=id,data&order=id.asc`;
-      const rAll = await fetch(allUrl, { headers: _SB_AUTH_HDRS });
+      const rAll = await _sbFetchTodas(allUrl, { headers: _SB_AUTH_HDRS });
       if (rAll.ok) {
         const allRows = await rAll.json();
         for (const row of (allRows || [])) {
@@ -11693,7 +11721,7 @@ function renderMyVales() {
       const _chapaUnido=_nUnidos>1
         ? `<span style="background:rgba(124,58,237,.14);color:#7C3AED;border-radius:20px;padding:1px 8px;font-size:9px;font-weight:800;white-space:nowrap;" title="El admin unió este vale con el de otro gestor: es la misma venta y se reparte entre ${_nUnidos}">🔗 Compartido 1/${_nUnidos}</span>`
         : '';
-      const canCancel=true; // v33: Allow deleting ANY vale from gestor side, not just pending
+      const canCancel = IS_ADMIN || (v.status||'pending')==='pending'; // v233: el gestor solo elimina pendientes
       return `<div class="mv-card st-${v.status}">
         <div class="mv-head">
           <span class="mv-time">${valeNumStr(v)?`<b style="color:var(--blue);">${valeNumStr(v)}</b> `:``}${timeStr(v.ts)}</span>
@@ -11874,8 +11902,14 @@ function openGestorValeModal(id) {
 function cancelVale(id) {
   const v=getVales().find(x=>x.id===id);
   if(!v){showToast('Vale no encontrado');return;}
-  // v33: Allow cancelling/deleting ANY vale, not just pending
+  // v233: el gestor solo puede eliminar vales pendientes
+  const bloqueado = x => !IS_ADMIN && (x.status||'pending') !== 'pending';
+  const aviso = '🔒 Este vale ya está en proceso. Pídele al admin que lo elimine.';
+  if(bloqueado(v)){showToast(aviso);return;}
   showConfirmAction('¿Eliminar este vale?',`${escapeHTML(v.cliente||'')} · ${escapeHTML(v.articulo||'')}`,'Eliminar','btn-red',()=>{
+    // el estado pudo cambiar mientras el diálogo estaba abierto
+    const actual=getVales().find(x=>x.id===id);
+    if(actual && bloqueado(actual)){showToast(aviso);return;}
     // v33 FIX: Actually DELETE the vale from Supabase instead of just marking
     // as 'cancelled'. Cancelled vales were reappearing on refresh because
     // they still existed in Supabase. Now we remove completely.
@@ -19457,7 +19491,7 @@ async function _comprobarValesQueFaltan() {
   const filtro = IS_ADMIN ? '' : `&gestor_id=eq.${encodeURIComponent(String(activeGestorId))}`;
   let filas;
   try {
-    const r = await fetch(`${_SB_REST}/vales?select=id${filtro}&id=neq.0`, { headers: _SB_AUTH_HDRS });
+    const r = await _sbFetchTodas(`${_SB_REST}/vales?select=id${filtro}&id=neq.0`, { headers: _SB_AUTH_HDRS });
     if (!r.ok) return;
     filas = await r.json();
   } catch (e) { return; }
