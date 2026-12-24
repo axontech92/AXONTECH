@@ -1316,7 +1316,7 @@
       "name": "Gorro de buseo",
       "catId": 40,
       "photo": "photos/p-1780887557334-38b7381d.webp",
-      "stock": 2,
+      "stock": 1,
       "imagen": "photos/p-1780887557334-38b7381d.webp",
       "nombre": "Gorro de buseo",
       "precio": "$10",
@@ -1854,7 +1854,7 @@
       "name": "Mikrotik SXTsq 5 lite",
       "catId": 10,
       "photo": "photos/img_1786510034029.webp",
-      "stock": 3,
+      "stock": 1,
       "imagen": "photos/img_1786510034029.webp",
       "nombre": "Mikrotik SXTsq 5 lite",
       "precio": "$130",
@@ -2477,7 +2477,7 @@
       "name": "Base para paneles",
       "catId": 20,
       "photo": "photos/p-1790958942707-a5598934.webp",
-      "stock": 7,
+      "stock": 6,
       "imagen": "photos/p-1790958942707-a5598934.webp",
       "nombre": "Base para paneles",
       "precio": "45",
@@ -2662,5 +2662,5 @@
       "name": "Motos"
     }
   ],
-  "timestamp": "2026-12-23T14:40:17.861Z"
+  "timestamp": "2026-12-24T13:36:59.979Z"
 }
