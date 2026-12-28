@@ -2353,7 +2353,7 @@
       "name": "Soundcore Select 3",
       "catId": 90,
       "photo": "photos/p-1788809267605-4cfdb190.webp",
-      "stock": 5,
+      "stock": 4,
       "imagen": "photos/p-1788809267605-4cfdb190.webp",
       "nombre": "Soundcore Select 3",
       "precio": "55 usd",
@@ -2662,5 +2662,5 @@
       "name": "Motos"
     }
   ],
-  "timestamp": "2026-12-27T14:44:17.500Z"
+  "timestamp": "2026-12-28T14:31:57.417Z"
 }
