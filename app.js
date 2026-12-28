@@ -2790,7 +2790,7 @@ const VALE_ESTADOS = {
 // Nunca devuelve undefined: si llega un estado que no conocemos se pinta tal
 // cual en vez de dejar la chapa en blanco.
 function estadoVale(v) {
-  const st = (v && v.status) || 'pending';
+  const st = _estadoVenta(v) || 'pending';
   return VALE_ESTADOS[st] || { label: st, cls: '', icon: '•' };
 }
 
@@ -2866,15 +2866,15 @@ function timeAgo(dateString) {
   const diffDays=Math.floor(diffHours/24);
   return diffDays+'d';
 }
-const pendingCount= () => getVales().filter(v=>v.status==='pending').length;
+const pendingCount= () => getVales().filter(v=>_estadoVenta(v)==='pending').length;
 // v84: lo que cuenta el círculo rojo del encabezado. Antes usaba pendingCount(),
 // que cuenta TODOS los vales en estado 'pendiente' aunque el admin ya los
 // hubiera abierto: el número no bajaba nunca hasta confirmar o borrar el vale,
 // así que dejaba de avisar de nada y solo molestaba.
 // Ahora cuenta los que aún no se han visto. selectVale() marca seenByAdmin al
 // abrir un vale, así que el número baja solo a medida que se revisan.
-const sinVerCount = () => getVales().filter(v => v.status === 'pending' && !v.seenByAdmin).length;
-const pendingOf   = gId=> getVales().filter(v=>v.gestorId===gId&&v.status==='pending').length;
+const sinVerCount = () => getVales().filter(v => _estadoVenta(v) === 'pending' && !v.seenByAdmin).length;
+const pendingOf   = gId=> getVales().filter(v=>v.gestorId===gId&&_estadoVenta(v)==='pending').length;
 
 
 
@@ -8434,6 +8434,18 @@ function _updateGestoresCountBadge() {
 // Lo que NO se reparte porque no se duplica: el stock y el dinero. De eso se
 // encarga el vale principal y solo él (ver _valeCuentaDinero y _descontarStock).
 const _valeEsUnido = v => !!v && v.unidoA != null;
+// El vale que manda en la venta: el principal si está unido, si no él mismo.
+// El secundario se queda en 'pendiente' para siempre, así que el estado y los
+// productos de la venta hay que leerlos del principal.
+const _valeBase = v => (v && v.unidoA != null && getVales().find(x => String(x.id) === String(v.unidoA))) || v;
+const _estadoVenta = v => !v ? '' : (v.status === 'cancelled' ? 'cancelled' : _valeBase(v).status);
+// Cómo se MUESTRA un vale unido: con el estado y las fechas de la venta. No se
+// guarda nada, así que revertir o desunir lo deja como estaba.
+const _valeVista = v => {
+  if (!v || v.unidoA == null || v.status === 'cancelled') return v;
+  const b = _valeBase(v);
+  return b === v ? v : { ...v, status: b.status, confirmedTs: b.confirmedTs, deliveredTs: b.deliveredTs };
+};
 // Cuántos vales comparten esta venta. Se memoriza contra el array de vales:
 // cada guardado crea un array nuevo (ver saveVales), así que en cuanto algo
 // cambia el caché se invalida solo.
@@ -8443,7 +8455,7 @@ function _mapaUnidos() {
   if (_unidosCache && _unidosCacheRef === vs) return _unidosCache;
   const m = new Map();
   vs.forEach(v => {
-    if (!v || v.unidoA == null) return;
+    if (!v || v.unidoA == null || v.status === 'cancelled') return;
     const k = String(v.unidoA);
     m.set(k, (m.get(k) || 0) + 1);
   });
@@ -8673,7 +8685,10 @@ function confirmarUnirVales() {
 }
 
 function _valeGeneraComision(v) {
-  return !!v && (v.status === 'confirmed' || v.status === 'pending_payment');
+  if (!v || v.status === 'cancelled') return false;
+  // Vale unido: manda el estado del principal (el secundario queda 'pendiente').
+  const b = v.unidoA != null ? (getVales().find(x => String(x.id) === String(v.unidoA)) || v) : v;
+  return b.status === 'confirmed' || b.status === 'pending_payment';
 }
 function comisionPendienteDe(gestorId) {
   const vs = getVales().filter(v => v.gestorId === gestorId && _valeGeneraComision(v)
@@ -9146,7 +9161,7 @@ function renderAdminGestores() {
   // y en los datos de demostración.
   // v158: los "pendientes de cobro" (pending_payment) ya tienen su lista justo
   // debajo; contarlos aquí también hacía que el mismo vale saliera dos veces.
-  const _activo = v => v.status !== 'confirmed' && v.status !== 'cancelled' && v.status !== 'pending_payment';
+  const _activo = v => !['confirmed','cancelled','pending_payment'].includes(_estadoVenta(v));
   const gestoresConPendientes = gestores.filter(g => {
      return vales.some(v => v.gestorId === g.id && _activo(v));
   });
@@ -9233,7 +9248,7 @@ function renderAdminGestores() {
     // La ficha de la tienda recoge TODO lo que no tiene dueño en la lista: sus
     // propios vales (gestorId 0) y los huérfanos de un gestor borrado.
     const _mio = g._tienda ? (v => !_idsReales.has(v.gestorId)) : (v => v.gestorId === g.id);
-    const pendingVales = ordenarRecientesPrimero(vales.filter(v => _mio(v) && v.status !== 'confirmed' && v.status !== 'cancelled' && v.status !== 'pending_payment'));   // v158
+    const pendingVales = ordenarRecientesPrimero(vales.filter(v => _mio(v) && _activo(v)));   // v158
     const isOpen = adminGestorFilter === g.id;
 
     html += `<div style="margin-bottom:8px;">
@@ -10233,7 +10248,9 @@ function renderValeDetail(destinoId) {
   // La barra de abajo: lo que toca hacer con el vale en su estado actual.
   const B = (cls, fn, txt, title) => `<button type="button" class="${cls}" onclick="${fn}"${title ? ` title="${title}"` : ''}>${txt}</button>`;
   let barra = [];
-  if (v.status === 'pending') {
+  if (v.unidoA != null) {
+    // Se cobra y se revierte desde el vale principal.
+  } else if (v.status === 'pending') {
     if (!v.recogidaTienda) barra.push(B('vd-b1', `openShareModal(${_id})`, '🛵 Asignar', 'Asignar a un mensajero'));
     barra.push(B('vd-bok', `confirmSale(${_id},'confirmed')`, '✅ Cobrado', 'Cobrado directo'));
     barra.push(B('vd-b2', `confirmSale(${_id},'pending_payment')`, '⏳ Por cobrar', 'Entregado, pendiente de cobro'));
@@ -11425,12 +11442,12 @@ function _computeGestorStatsForRange(gestorId, from, to) {
   // del gestor decía 2 cuando el ranking decía 12.
   const _canjeados = (from || to || metaModo() !== 'fija') ? 0
     : ((gestorOf(gestorId) && parseFloat(gestorOf(gestorId).puntosCanjeados)) || 0);
-  const _sumaPuntos = lista => lista.reduce((sum,v) => (v.valeProductos||[]).reduce((s,p) => {
+  const _sumaPuntos = lista => lista.reduce((sum,v) => (_valeBase(v).valeProductos||[]).reduce((s,p) => {
       const pr = productoOf(p.id);
       // v120: si la venta se comparte, aquí solo cuenta la parte de este gestor
       return s + _puntosUnidad(p) * p.qty * _factorReparto(v);
     }, sum), 0);
-  const ptsEarned    = Math.max(0, _sumaPuntos(vales.filter(v => earnedStatuses.includes(v.status)))    - _canjeados);
+  const ptsEarned    = Math.max(0, _sumaPuntos(vales.filter(v => earnedStatuses.includes(_estadoVenta(v))))    - _canjeados);
   const ptsPotential = Math.max(0, _sumaPuntos(vales.filter(v => allActiveStatuses.includes(v.status))) - _canjeados);
   // v80 FIX: aquí se hacía `ptsEarned > 0 ? ptsEarned : ptsPotential`, con la
   // idea (v41) de que un gestor nuevo no viera un cero desangelado. Pero eso
@@ -11663,7 +11680,7 @@ function renderGestorDashboard() {
 // vale cuenta, cambia para todas las vistas a la vez.
 const esValeConfirmadoVisible = v => !!v && v.status === 'confirmed' && !v.hiddenFromHistory;
 const valesConfirmadosDeGestor = gestorId =>
-  getVales().filter(v => v && v.gestorId === gestorId && esValeConfirmadoVisible(v));
+  getVales().filter(v => v && v.gestorId === gestorId && esValeConfirmadoVisible(_valeVista(v)));
 
 function renderMyVales() {
   const c = document.getElementById('gestorMyVales');
@@ -11672,7 +11689,7 @@ function renderMyVales() {
   // Asegurar que el banner de pendientes refleja el estado actual
   if (typeof _updatePendingSyncBanner === 'function') _updatePendingSyncBanner();
 
-  const mine = ordenarRecientesPrimero(getVales().filter(v => v.gestorId === activeGestorId));
+  const mine = ordenarRecientesPrimero(getVales().filter(v => v.gestorId === activeGestorId).map(_valeVista));
   const activeVales = mine.filter(v => ['pending','assigned','delivered','pending_payment'].includes(v.status));
   // History now separates confirmed sales from pending_payment (awaiting collection) — both "completed" deliveries
   // but pending_payment represents an outstanding balance the gestor should track.
@@ -15021,8 +15038,8 @@ function _renderStatsGestorCard(g, vales, from, to) {
   const gPendingPay = gv.filter(v => v.status === 'pending_payment').length;
   // v140: puntos GANADOS en el período: solo ventas cerradas, repartidas si
   // están unidas. Antes sumaba también pendientes y canceladas.
-  const pts = _redondearPts(gv.filter(v => v.status === 'confirmed' || v.status === 'pending_payment')
-    .reduce((sum,v) => (v.valeProductos||[]).reduce((s,p) =>
+  const pts = _redondearPts(gv.filter(_valeGeneraComision)
+    .reduce((sum,v) => (_valeBase(v).valeProductos||[]).reduce((s,p) =>
       s + _puntosUnidad(p) * (parseFloat(p.qty) || 0) * _factorReparto(v), sum), 0));
   const closed = gc + gPendingPay;
   const conversion = gv.length > 0 ? Math.round((closed / gv.length) * 100) : 0;
@@ -17103,7 +17120,8 @@ function renderComisionesModal() {
   return true;
 }
 function getValeCommissionParts(v) {
-  const items=v.valeProductos||[];
+  const base=_valeBase(v);   // vale unido: se parte la comisión del principal
+  const items=base.valeProductos||[];
   const parts=[];
   let totalUSD=0,totalMN=0;let computable=true;
   items.forEach(({id,qty})=>{
@@ -17161,9 +17179,9 @@ function getValeCommissionParts(v) {
   // del importe congelado, no del recalculado.
   // Los vales anteriores a esto no la llevan y siguen calculándose del catálogo:
   // no se puede saber a posteriori qué comisión tenían el día que se hicieron.
-  if (v && (v.comFijadaUSD != null || v.comFijadaMN != null || v.ventaDirecta)) {   // v140: venta directa = sin gestor
-    totalUSD = Math.max(0, parseFloat(v.comFijadaUSD || 0) || 0);
-    totalMN  = Math.max(0, parseFloat(v.comFijadaMN  || 0) || 0);
+  if (base && (base.comFijadaUSD != null || base.comFijadaMN != null || base.ventaDirecta)) {   // v140: venta directa = sin gestor
+    totalUSD = Math.max(0, parseFloat(base.comFijadaUSD || 0) || 0);
+    totalMN  = Math.max(0, parseFloat(base.comFijadaMN  || 0) || 0);
     computable = true;
     if (!parts.length) parts.push({label:'Comisión del vale', com:'fijada al crearlo', currency:'USD'});
   }
@@ -18830,10 +18848,10 @@ function _ajustePuntosDe(gestorId) {
 // ajuste hace falta cuando el admin escribe el total que quiere dejar.
 function getGestorPointsVentas(gestorId) {
   const confirmedVales=getVales().filter(v=>v.gestorId===gestorId
-    &&['confirmed','pending_payment'].includes(v.status)
+    &&_valeGeneraComision(v)
     &&_valeCuentaPuntos(v));   // v119: solo las del periodo en curso
   return confirmedVales.reduce((sum,v)=>
-    sum+(v.valeProductos||[]).reduce((s,p)=>{const pr=productoOf(p.id);
+    sum+(_valeBase(v).valeProductos||[]).reduce((s,p)=>{const pr=productoOf(p.id);
       // v120: los puntos se reparten entre los gestores unidos, como la comisión
       return s+_puntosUnidad(p)*(parseFloat(p.qty)||0)*_factorReparto(v);},0),0);   // v140: sin qty no da NaN
 }
@@ -18869,12 +18887,12 @@ function _auditarPuntosCiclo(gestorId) {
               sinVincular: [], borrados: [], sinPuntos: [], compartidos: 0 };
   getVales().forEach(v => {
     if (!v || v.gestorId !== gestorId) return;
-    if (!['confirmed','pending_payment'].includes(v.status)) return;
+    if (!_valeGeneraComision(v)) return;
     if (!_valeCuentaPuntos(v)) return;
     r.ventas++;
     const factor = _factorReparto(v);
     if (factor < 1) r.compartidos++;
-    const items = v.valeProductos || [];
+    const items = _valeBase(v).valeProductos || [];
     if (!items.length) {
       r.sinVincular.push({ id: v.id, num: v.valeNum, cliente: v.cliente || '', dia: _fechaEfectiva(v) });
       return;
@@ -18921,9 +18939,9 @@ function _pgProductosSinPuntos(gestorId) {
   const sin = new Map();
   getVales().forEach(v => {
     if (!v || v.gestorId !== gestorId) return;
-    if (!['confirmed','pending_payment'].includes(v.status)) return;
+    if (!_valeGeneraComision(v)) return;
     if (!_valeCuentaPuntos(v)) return;
-    (v.valeProductos || []).forEach(it => {
+    (_valeBase(v).valeProductos || []).forEach(it => {
       const p = productoOf(it.id);
       if (!p) return;
       if ((parseFloat(p.puntos) || 0) > 0) return;
