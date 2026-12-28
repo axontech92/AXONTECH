@@ -23,7 +23,7 @@ try {
 //  Sistema de versiones reiniciado a v3. El badge superior muestra esta versión.
 //  checkVersion() consulta version.json periódicamente; si detecta una versión
 //  mayor, muestra el banner "Nueva versión disponible" con botón Recargar.
-const APP_VERSION = 234;
+const APP_VERSION = 233;
 // v62: la etiqueta que se ENSEÑA va aparte del número que se COMPARA.
 // APP_VERSION es el contador de publicaciones y tiene que seguir subiendo sin
 // saltos: checkVersion() decide que hay actualización con `remoto > local`, así
@@ -34,7 +34,7 @@ const APP_VERSION = 234;
 // _PUBLIC_VERSION_STR es solo cosmética y la inyecta build.py: avanza 1.0, 1.1,
 // … 1.9, 2.0 mientras el contador va 62, 63, 64. Si faltara, se cae al número
 // interno para que el badge nunca aparezca vacío.
-let _PUBLIC_VERSION_STR = 'v18.0';
+let _PUBLIC_VERSION_STR = 'v17.9';
 const VERSION_STR = _PUBLIC_VERSION_STR || ('v' + APP_VERSION);
 
 // Estado del chequeo de versión
@@ -96,7 +96,7 @@ function _isNewerVersion(remote, local) {
 // Hash local de la build actual (se inyecta automáticamente desde build.py vía
 // version.json cacheado en el SW; si no está disponible, queda null y solo se
 // compara por número de versión).
-let _LOCAL_BUILD_HASH = 'aa02ae899d30e55f';
+let _LOCAL_BUILD_HASH = '4f1ca6a2510df1e4';
 
 // Verifica contra version.json si hay una versión más nueva disponible.
 // `manual=true` fuerza mostrar un toast incluso si no hay novedades (caso del tap en el badge).
@@ -1790,6 +1790,9 @@ async function _doRestPoll() {
         // simplemente no ha cambiado. Confundir esas dos cosas borraría el
         // historial entero, así que la diferencia viaja hasta la fusión.
         let _valesParcial = false;
+        if (!IS_ADMIN && activeGestorId != null && await _traerVinculados(activeGestorId)) {
+          try { renderMyVales(); renderGestorComisiones(); } catch (e) {}
+        }
         // v114: un gestor que todavía no ha entrado con su clave no tiene
         // ningún vale que enseñar — la pantalla de antes de entrar solo lista
         // nombres. Pero el bucle se bajaba igualmente la tabla ENTERA (149 KB
@@ -8437,7 +8440,52 @@ const _valeEsUnido = v => !!v && v.unidoA != null;
 // El vale que manda en la venta: el principal si está unido, si no él mismo.
 // El secundario se queda en 'pendiente' para siempre, así que el estado y los
 // productos de la venta hay que leerlos del principal.
-const _valeBase = v => (v && v.unidoA != null && getVales().find(x => String(x.id) === String(v.unidoA))) || v;
+const _valeBase = v => (v && v.unidoA != null && _valesConVinculados().find(x => String(x.id) === String(v.unidoA))) || v;
+// El teléfono del gestor solo descarga SUS vales. Los del otro gestor de una
+// venta compartida se guardan aparte: solo se leen, nunca se suben ni se listan.
+let _vinculados = null, _juntosCache = null, _juntosRefs = [];
+function _leerVinculados() {
+  if (_vinculados === null) {
+    try { _vinculados = JSON.parse(localStorage.getItem('axon_vales_vinc') || '[]'); } catch (e) { _vinculados = []; }
+  }
+  return _vinculados;
+}
+function _valesConVinculados() {
+  const vs = getVales();
+  if (typeof IS_ADMIN !== 'undefined' && IS_ADMIN) return vs;
+  const ex = _leerVinculados();
+  if (!ex.length) return vs;
+  if (_juntosCache && _juntosRefs[0] === vs && _juntosRefs[1] === ex) return _juntosCache;
+  const m = new Map(vs.map(v => [String(v.id), v]));
+  // Para un vale ajeno manda la copia recién bajada.
+  ex.forEach(v => { if (!m.has(String(v.id)) || v.gestorId !== activeGestorId) m.set(String(v.id), v); });
+  _juntosRefs = [vs, ex];
+  return (_juntosCache = [...m.values()]);
+}
+// Va por su cuenta: cobrar el principal no toca el vale secundario, así que el
+// aviso de "cambió algo tuyo" no se entera.
+async function _traerVinculados(gestorId) {
+  try {
+    const pedir = async filtro => {
+      const r = await fetch(`${_SB_REST}/vales?select=data&${filtro}`, { headers: _SB_AUTH_HDRS });
+      if (!r.ok) throw new Error('vinculados ' + r.status);
+      return (await r.json()).map(f => f.data).filter(Boolean);
+    };
+    const secundarios = await pedir('data->>unidoA=not.is.null');
+    const mios = new Set(getVales().filter(v => v.gestorId === gestorId).map(v => String(v.id)));
+    const grupos = new Set();
+    secundarios.forEach(v => {
+      if (v.gestorId === gestorId) grupos.add(String(v.unidoA));
+      else if (mios.has(String(v.unidoA))) grupos.add(String(v.unidoA));
+    });
+    const principales = grupos.size ? await pedir(`id=in.(${[...grupos].map(encodeURIComponent).join(',')})`) : [];
+    const nuevos = principales.concat(secundarios.filter(v => grupos.has(String(v.unidoA))));
+    if (JSON.stringify(nuevos) === JSON.stringify(_leerVinculados())) return false;
+    _vinculados = nuevos; _unidosCache = null;
+    try { localStorage.setItem('axon_vales_vinc', JSON.stringify(nuevos)); } catch (e) {}
+    return true;
+  } catch (e) { console.warn('[vinculados]', e && e.message); return false; }
+}
 const _estadoVenta = v => !v ? '' : (v.status === 'cancelled' ? 'cancelled' : _valeBase(v).status);
 // Cómo se MUESTRA un vale unido: con el estado y las fechas de la venta. No se
 // guarda nada, así que revertir o desunir lo deja como estaba.
@@ -8451,7 +8499,7 @@ const _valeVista = v => {
 // cambia el caché se invalida solo.
 let _unidosCache = null, _unidosCacheRef = null;
 function _mapaUnidos() {
-  const vs = getVales();
+  const vs = _valesConVinculados();
   if (_unidosCache && _unidosCacheRef === vs) return _unidosCache;
   const m = new Map();
   vs.forEach(v => {
@@ -8687,7 +8735,7 @@ function confirmarUnirVales() {
 function _valeGeneraComision(v) {
   if (!v || v.status === 'cancelled') return false;
   // Vale unido: manda el estado del principal (el secundario queda 'pendiente').
-  const b = v.unidoA != null ? (getVales().find(x => String(x.id) === String(v.unidoA)) || v) : v;
+  const b = v.unidoA != null ? _valeBase(v) : v;
   return b.status === 'confirmed' || b.status === 'pending_payment';
 }
 function comisionPendienteDe(gestorId) {
@@ -11420,9 +11468,9 @@ function _computeGestorStatsForRange(gestorId, from, to) {
   if (from) vales = vales.filter(v => _fechaEfectiva(v) >= from);
   if (to)   vales = vales.filter(v => _fechaEfectiva(v) <= to);
   const total = vales.length;
-  const confirmed = vales.filter(v => v.status === 'confirmed').length;
-  const pendingPay = vales.filter(v => v.status === 'pending_payment').length;
-  const pending = vales.filter(v => v.status === 'pending').length;
+  const confirmed = vales.filter(v => _estadoVenta(v) === 'confirmed').length;
+  const pendingPay = vales.filter(v => _estadoVenta(v) === 'pending_payment').length;
+  const pending = vales.filter(v => _estadoVenta(v) === 'pending').length;
   const cancelled = vales.filter(v => v.status === 'cancelled').length;
   // v41 FIX: PUNTOS now includes ALL non-cancelled vales (pending + assigned + delivered + pending_payment + confirmed).
   // ANTES: solo contaba puntos de confirmed/pending_payment → mostraba PUNTOS: 0
