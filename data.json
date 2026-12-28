@@ -1661,7 +1661,7 @@
       "name": "Hamaca con mosquitero",
       "catId": 90,
       "photo": "photos/p-1786160676965-b34f4749.webp",
-      "stock": 12,
+      "stock": 11,
       "imagen": "photos/p-1786160676965-b34f4749.webp",
       "nombre": "Hamaca con mosquitero",
       "precio": "$15",
@@ -2662,5 +2662,5 @@
       "name": "Motos"
     }
   ],
-  "timestamp": "2026-12-28T20:19:48.608Z"
+  "timestamp": "2026-12-28T20:32:29.328Z"
 }
