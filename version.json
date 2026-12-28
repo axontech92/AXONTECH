@@ -1,10 +1,10 @@
 {
-  "version": 233,
-  "versionStr": "v17.9",
-  "build": 233,
-  "hash": "4f1ca6a2510df1e4",
-  "hashFull": "4f1ca6a2510df1e4",
-  "releasedAt": "2026-12-24 00:05",
+  "version": 234,
+  "versionStr": "v18.0",
+  "build": 234,
+  "hash": "aa02ae899d30e55f",
+  "hashFull": "aa02ae899d30e55f",
+  "releasedAt": "2026-12-28 14:44",
   "files": [
     "app.js",
     "app.css",
@@ -13,6 +13,6 @@
     "sw.js"
   ],
   "changelog": [
-    "Actualización automática · build 4f1ca6a2"
+    "Actualización automática · build aa02ae89"
   ]
 }
