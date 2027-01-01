@@ -1418,7 +1418,7 @@
       "name": "Creatina Monohidratada Luckycare® (5000 mg)",
       "catId": 130,
       "photo": "photos/p-1781377297283-cc909b2a.webp",
-      "stock": 4,
+      "stock": 3,
       "imagen": "photos/p-1781377297283-cc909b2a.webp",
       "nombre": "Creatina Monohidratada Luckycare® (5000 mg)",
       "precio": "$25",
@@ -2495,7 +2495,7 @@
       "name": "Repetidor TP-Link TL-WA801N / TL-WA801ND [Reacondicionado]",
       "catId": 10,
       "photo": "photos/p-1790959980548-d7aa8712.webp",
-      "stock": 2,
+      "stock": 0,
       "imagen": "photos/p-1790959980548-d7aa8712.webp",
       "nombre": "Repetidor TP-Link TL-WA801N / TL-WA801ND",
       "precio": "45",
@@ -2662,5 +2662,5 @@
       "name": "Motos"
     }
   ],
-  "timestamp": "2026-12-28T20:32:29.328Z"
+  "timestamp": "2027-01-01T22:58:45.575Z"
 }
